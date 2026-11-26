@@ -1,72 +1,93 @@
 # PancreasRefReview
 
-Fit the paper's reference-based cell-type model, then load the fitted model
-to reproduce the predictions for a held-out human pancreas study.
+## Test the pretrained Fasolino model
 
-## Setup
-
-Use Python 3.14.6 and the pinned numerical dependencies.
+Clone the repository and install the pinned dependencies with Python 3.14.6.
+Run the commands in Bash.
 
 ~~~bash
+git clone https://github.com/falling-petals/PancreasRefReview.git
+cd PancreasRefReview
 python3.14 -m venv .venv
 . .venv/bin/activate
 python -m pip install -r requirements.txt
 export OPENBLAS_NUM_THREADS=4 OMP_NUM_THREADS=4 MKL_NUM_THREADS=4
 ~~~
 
-## Train and save a model
-
-Use the paper's aligned input directory for the desired cohort. It contains
-`expression.npz` (a SciPy CSR matrix of nonnegative counts, cells by genes),
-`genes.txt` (one gene per column in matrix order), and `metadata.csv`
-(columns `study`, `donor` and `cell_type`, one row per cell in matrix order).
-For the external evaluation, the directory contains the three development
-references and the held-out query on their shared gene axis.
+Point `DATA` at your aligned Fasolino input directory and choose a new output
+directory. The checkpoint stores the fitted parameters and ordered gene list.
+Testing also needs the aligned counts and metadata as described below.
 
 ~~~bash
 DATA=/path/to/fasolino/aligned
-mkdir -p models
-python pancreasrefreview.py train --data "$DATA" --holdout GSE148073 --model models/fasolino.npz
+python pancreasrefreview.py test --data "$DATA" \
+  --model checkpoints/fasolino-GSE148073.npz --output runs/fasolino
 ~~~
 
-Training fits markers, the projection, and the aggregate decision rules
-using only reference cells. The NPZ saves the fitted parameters and the
-ordered input genes.
+Testing loads the checkpoint and writes `predictions.csv` with the one-based
+query row indices and four model predictions, plus `results.json` with scores
+against the released labels.
 
-## Load a trained model and test
+## Aligned benchmark inputs
 
-In a fresh Python process, point `--model` at the saved NPZ. Testing loads
-the frozen parameters for that holdout and generates predictions without
-refitting. Use the aligned input with the same gene order.
+Each input directory contains `expression.npz` (a SciPy CSR matrix of
+nonnegative counts, cells by genes), `genes.txt` (one gene per matrix column,
+in order), and `metadata.csv` (one row per cell, in matrix row order, with
+`study`, `donor` and `cell_type` columns). The gene order must match the
+checkpoint. For training an external holdout, use the aligned directory
+containing the three development studies and the query study on their shared
+gene axis.
+
+To build the aligned inputs from the original datasets, check out the pinned
+preparation code in a separate directory. From the main repository root,
+with the Python environment above active, run the following.
 
 ~~~bash
-python pancreasrefreview.py test --data "$DATA" --model models/fasolino.npz --output runs/fasolino
+git worktree add --detach ../pancreas-input-prep 24ecc7f86171aa4cd904ef50dab1b305498a367d
+cd ../pancreas-input-prep
+python -m pip install -r requirements-benchmark.txt
 ~~~
 
-The output directory contains `predictions.csv` (one-based aligned query
-row indices and the four model outputs) and `results.json` (scores against
-the released labels). In the Fasolino benchmark, unfiltered review reports
-20 epsilon true positives and 102 false positives. Corroborated review reports
-20 true positives and 73 false positives.
+Run the development preparation there, followed by the section for your
+cohort. Then return to the main checkout and set `DATA` to the full path of
+the aligned output directory. For Fasolino, run the extraction and alignment
+commands to produce `runs/fasolino-evaluation/aligned`. The later Matrix
+Market export and benchmark-wide checksum commands are optional for this
+test. [Development and Enge](https://github.com/falling-petals/PancreasRefReview/blob/24ecc7f86171aa4cd904ef50dab1b305498a367d/REPRODUCE.md#development-and-enge) · [Bandesh](https://github.com/falling-petals/PancreasRefReview/blob/24ecc7f86171aa4cd904ef50dab1b305498a367d/REPRODUCE.md#bandesh-external-evaluation) · [GSE150724 enrichment](https://github.com/falling-petals/PancreasRefReview/blob/24ecc7f86171aa4cd904ef50dab1b305498a367d/REPRODUCE.md#gse150724-enrichment-stress-test) · [Fasolino adult controls](https://github.com/falling-petals/PancreasRefReview/blob/24ecc7f86171aa4cd904ef50dab1b305498a367d/REPRODUCE.md#fasolino-adult-controls)
 
-## Reproduce the other paper cohorts
+## Train and save a model
 
-Use the commands above with the aligned inputs for each study, the
-corresponding `--holdout` in training, and a separate NPZ and output
-directory. The development evaluation fits one checkpoint per held-out
-study. External cohorts use their own ordered shared gene axes.
+Training is optional. It fits one checkpoint per holdout using only reference
+cells. Run the following from the current checkout with the same `DATA`
+setting as above.
 
-| Aligned input | Holdout ID |
-| --- | --- |
-| Development studies | `GSE84133`, `GSE85241`, `E-MTAB-5061`, one at a time |
-| [Enge](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE81547) | `GSE81547` |
-| [Bandesh](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE221156) | `GSE221156` |
-| [Endocrine enrichment](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE150724) | `GSE150724` |
-| [Fasolino](https://cellxgene.cziscience.com/collections/51544e44-293b-4c2b-8c26-560678423380) | `GSE148073` |
+~~~bash
+python pancreasrefreview.py train --data "$DATA" --holdout GSE148073 \
+  --model models/fasolino.npz
+python pancreasrefreview.py test --data "$DATA" --model models/fasolino.npz \
+  --output runs/fasolino-retrained
+~~~
 
-The commands reproduce the paper's PancreasRefReview predictions from
-prepared inputs. They report the marker prototype, unfiltered review,
-ordinary study vote and corroborated review.
+## Cohort checkpoints
 
-The saved-model path was checked against the archived predictions for all
-seven folds and 46,579 query rows. All four prediction columns matched exactly.
+Use the corresponding aligned input and checkpoint for each test. For
+training, pass the listed study ID to `--holdout`.
+
+| Aligned input | Holdout | File in `checkpoints/` |
+| --- | --- | --- |
+| Development studies | `GSE84133` | [development-GSE84133.npz](checkpoints/development-GSE84133.npz) |
+| Development studies | `GSE85241` | [development-GSE85241.npz](checkpoints/development-GSE85241.npz) |
+| Development studies | `E-MTAB-5061` | [development-E-MTAB-5061.npz](checkpoints/development-E-MTAB-5061.npz) |
+| Enge | `GSE81547` | [enge-GSE81547.npz](checkpoints/enge-GSE81547.npz) |
+| Bandesh | `GSE221156` | [bandesh-GSE221156.npz](checkpoints/bandesh-GSE221156.npz) |
+| Endocrine enrichment | `GSE150724` | [enrichment-GSE150724.npz](checkpoints/enrichment-GSE150724.npz) |
+| Fasolino | `GSE148073` | [fasolino-GSE148073.npz](checkpoints/fasolino-GSE148073.npz) |
+
+The seven saved checkpoints matched all four archived prediction columns
+across 46,579 query rows.
+
+Verify the files from the repository root with the following command.
+
+~~~bash
+sha256sum -c checkpoints/SHA256SUMS
+~~~
