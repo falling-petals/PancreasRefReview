@@ -1,4 +1,4 @@
-"""Reference-only marker selection for a healthy pancreas annotation pilot."""
+"""Reference-only stable marker selection for PancreasRefReview."""
 
 import operator
 
@@ -141,22 +141,4 @@ def select_stable_genes(
         aggregate = np.median(stacked, axis=0) - 0.25 * np.ptp(stacked, axis=0)
         rankings.append(_positive_ranking(aggregate, eligible))
     _, variance = _mean_and_variance(matrix)
-    return _allocate(rankings, variance, maximum)
-
-
-def select_pooled_genes(
-    reference: sparse.csr_matrix,
-    labels: np.ndarray,
-    max_genes: int,
-) -> np.ndarray:
-    """Apply the same group minimum, class quotas and variance fill to pooled markers."""
-    matrix, labels, maximum = _validate(reference, labels, max_genes)
-    mean, variance = _mean_and_variance(matrix)
-    rankings = []
-    for label in np.unique(labels):
-        effect = _standardized_effect(matrix, labels == label, mean, variance)
-        if effect is None:
-            rankings.append(np.empty(0, dtype=np.intp))
-        else:
-            rankings.append(_positive_ranking(effect, effect > 0))
     return _allocate(rankings, variance, maximum)
