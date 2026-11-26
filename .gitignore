@@ -2,15 +2,9 @@
 /.build/
 /data/
 /envs/
-/runs/
 /third-party/
+/runs/
 __pycache__/
 *.py[cod]
 .env
 .env.*
-*.h5
-*.h5ad
-*.mtx
-*.mtx.gz
-*.npz
-*.rds
